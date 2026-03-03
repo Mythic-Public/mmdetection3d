@@ -141,7 +141,25 @@ class NuScenesDataset(Custom3DDataset):
         self.with_velocity = with_velocity
         self.eval_version = eval_version
         from nuscenes.eval.detection.config import config_factory
-        self.eval_detection_configs = config_factory(self.eval_version)
+        # self.eval_detection_configs = config_factory(self.eval_version)
+
+        # --- PATCH: Fix eval_detection_configs for newer PyTorch/MMCV stacks ---
+        # In older BEVFormer + mmdet3d versions, eval_detection_configs was stored as a
+        # plain attribute in NuScenesDataset, and DataLoader used fork(), so pickling
+        # was never required. With PyTorch>=1.9 + Python>=3.8, DataLoader defaults to
+        # spawn(), which means datasets must be fully picklable. The NuScenes
+        # DetectionConfig object is not picklable, so trying to keep it as an attribute
+        # causes crashes during multiprocessing.
+        #
+        # To fix this, we override eval_detection_configs as a @property on the class,
+        # so that a fresh DetectionConfig is created lazily each time it’s accessed.
+        # This keeps the dataset picklable while still providing the correct configs
+        # when evaluation is called.
+        self.__class__.eval_detection_configs = property(
+            lambda self: config_factory(self.eval_version)
+        )
+        # --- PATCH END ---
+
         if self.modality is None:
             self.modality = dict(
                 use_camera=False,
