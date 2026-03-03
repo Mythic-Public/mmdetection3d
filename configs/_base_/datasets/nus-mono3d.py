@@ -1,5 +1,5 @@
 dataset_type = 'NuScenesMonoDataset'
-data_root = 'data/nuscenes/'
+data_root = '/data/shared/global/datasets/nuscenes'
 class_names = [
     'car', 'truck', 'trailer', 'bus', 'construction_vehicle', 'bicycle',
     'motorcycle', 'pedestrian', 'traffic_cone', 'barrier'
