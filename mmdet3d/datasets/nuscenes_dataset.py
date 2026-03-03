@@ -142,7 +142,7 @@ class NuScenesDataset(Custom3DDataset):
         self.eval_version = eval_version
         from nuscenes.eval.detection.config import config_factory
         # self.eval_detection_configs = config_factory(self.eval_version)
-
+        
         # --- PATCH: Fix eval_detection_configs for newer PyTorch/MMCV stacks ---
         # In older BEVFormer + mmdet3d versions, eval_detection_configs was stored as a
         # plain attribute in NuScenesDataset, and DataLoader used fork(), so pickling
@@ -413,6 +413,7 @@ class NuScenesDataset(Custom3DDataset):
         eval_set_map = {
             'v1.0-mini': 'mini_val',
             'v1.0-trainval': 'val',
+            'v1.0-test': 'test', # custom test config for nuCarla
         }
         nusc_eval = NuScenesEval(
             nusc,
@@ -590,7 +591,53 @@ class NuScenesDataset(Custom3DDataset):
             show_result(points, show_gt_bboxes, show_pred_bboxes, out_dir,
                         file_name, show)
 
+# def output_to_nusc_box(detection, with_velocity=True):
+#     """Convert the output to the box class in the nuScenes.
 
+#     Args:
+#         detection (dict): Detection results.
+
+#             - boxes_3d (:obj:`BaseInstance3DBoxes`): Detection bbox.
+#             - scores_3d (torch.Tensor): Detection scores.
+#             - labels_3d (torch.Tensor): Predicted box labels.
+
+#     Returns:
+#         list[:obj:`NuScenesBox`]: List of standard NuScenesBoxes.
+#     """
+#     box3d = detection['boxes_3d']
+#     scores = detection['scores_3d'].numpy()
+#     labels = detection['labels_3d'].numpy()
+
+#     box_gravity_center = box3d.gravity_center.numpy()
+#     box_dims = box3d.dims.numpy()
+#     box_yaw = box3d.yaw.numpy()
+
+#     # our LiDAR coordinate system -> nuScenes box coordinate system
+#     nus_box_dims = box_dims[:, [1, 0, 2]]
+
+#     box_list = []
+#     for i in range(len(box3d)):
+#         quat = pyquaternion.Quaternion(axis=[0, 0, 1], radians=box_yaw[i])
+#         if with_velocity:
+#             velocity = (*box3d.tensor[i, 7:9], 0.0)
+#         else:
+#             velocity = (0, 0, 0)
+#         # velo_val = np.linalg.norm(box3d[i, 7:9])
+#         # velo_ori = box3d[i, 6]
+#         # velocity = (
+#         # velo_val * np.cos(velo_ori), velo_val * np.sin(velo_ori), 0.0)
+#         box = NuScenesBox(
+#             box_gravity_center[i],
+#             nus_box_dims[i],
+#             quat,
+#             label=labels[i],
+#             score=scores[i],
+#             velocity=velocity)
+#         box_list.append(box)
+#     return box_list
+
+# Version conflict error fix
+# See https://github.com/fundamentalvision/BEVFormer/issues/91
 def output_to_nusc_box(detection, with_velocity=True):
     """Convert the output to the box class in the nuScenes.
 
@@ -611,24 +658,22 @@ def output_to_nusc_box(detection, with_velocity=True):
     box_gravity_center = box3d.gravity_center.numpy()
     box_dims = box3d.dims.numpy()
     box_yaw = box3d.yaw.numpy()
-
-    # our LiDAR coordinate system -> nuScenes box coordinate system
-    nus_box_dims = box_dims[:, [1, 0, 2]]
+    # TODO: check whether this is necessary
+    # with dir_offset & dir_limit in the head
+    box_yaw = -box_yaw - np.pi / 2
 
     box_list = []
     for i in range(len(box3d)):
         quat = pyquaternion.Quaternion(axis=[0, 0, 1], radians=box_yaw[i])
-        if with_velocity:
-            velocity = (*box3d.tensor[i, 7:9], 0.0)
-        else:
-            velocity = (0, 0, 0)
+        velocity = (*box3d.tensor[i, 7:9], 0.0)
+
         # velo_val = np.linalg.norm(box3d[i, 7:9])
         # velo_ori = box3d[i, 6]
         # velocity = (
         # velo_val * np.cos(velo_ori), velo_val * np.sin(velo_ori), 0.0)
         box = NuScenesBox(
             box_gravity_center[i],
-            nus_box_dims[i],
+            box_dims[i],
             quat,
             label=labels[i],
             score=scores[i],
